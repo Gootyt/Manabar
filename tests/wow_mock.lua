@@ -492,6 +492,7 @@ M.knownEvents = {
     ACTIVE_PLAYER_SPECIALIZATION_CHANGED = true, INSPECT_READY = true, PLAYER_REGEN_ENABLED = true,
     UNIT_NAME_UPDATE = true, UNIT_POWER_FREQUENT = true, UNIT_POWER_UPDATE = true, UNIT_MAXPOWER = true,
     UNIT_DISPLAYPOWER = true, UNIT_CONNECTION = true, UNIT_AURA = true, PLAYER_REGEN_DISABLED = true,
+    GROUP_LEFT = true, GROUP_JOINED = true, GROUP_FORMED = true,
     -- ROLE_CHANGED_INFORM and PLAYER_TALENT_UPDATE are left out on purpose:
     -- registering them must not break the addon.
 }

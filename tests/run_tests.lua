@@ -481,6 +481,45 @@ test("/manabar diag reports what the game lets the addon read", function()
     noDebugErrors()
 end)
 
+test("leaving the group removes the bars, even if no roster event comes", function()
+    local ns = start({ group = "party" })
+    eq(names(ns), "Myra,Fern,Thalia", "in the group")
+    M.setGroup("solo", { party5()[1] }) -- you left; the game sent nothing (yet)
+    M.run(0.6)
+    eq(ns.GetActiveBars(), 0, "no bars for the old members")
+    falsy(ns.GetHeader("HEALER"):IsShown(), "no role header")
+    for i = 1, #ns.bars do falsy(ns.bars[i]:IsShown(), "bar " .. i .. " hidden") end
+    noDebugErrors()
+end)
+
+test("leaving the group: GROUP_LEFT alone is enough", function()
+    local ns = start({ group = "party", db = { welcomed = true, debug = true, locked = true } })
+    M.setGroup("solo", { party5()[1] })
+    M.fire("GROUP_LEFT")
+    M.run(0.3)
+    eq(ns.GetActiveBars(), 0, "no bars")
+    falsy(ManabarFrame:IsShown(), "locked and empty: hidden")
+end)
+
+test("leaving the group: the roster event came before the game updated the group", function()
+    local ns = start({ group = "party" })
+    M.fire("GROUP_ROSTER_UPDATE") -- the event first ...
+    M.run(0.3)                    -- ... the rebuild still sees the old group
+    eq(names(ns), "Myra,Fern,Thalia", "still listed")
+    M.setGroup("solo", { party5()[1] }) -- ... then the group is gone, without a new event
+    M.run(0.6)
+    eq(ns.GetActiveBars(), 0, "cleaned up anyway")
+end)
+
+test("a member replaced without a roster event is noticed (unit points to someone else)", function()
+    local ns = start({ group = "party" })
+    local members = party5()
+    members[2] = { name = "Nimue", class = "PRIEST", role = "HEALER", spec = 256, mana = 6000, maxMana = 10000 }
+    M.setGroup("party", members) -- party1 is now Nimue instead of Thalia, same group size
+    M.run(0.6)
+    eq(names(ns), "Myra,Fern,Nimue", "the new member, not a stale bar")
+end)
+
 test("role header: name, count and the role's average; layout", function()
     local ns = start({ group = "party" })
     local header = ns.GetHeader("HEALER")

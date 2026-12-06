@@ -709,7 +709,7 @@ local function CollectUnits()
                 local show, spec, specUnknown, inspect, role = Evaluate(unit, guid, identity)
                 if show then
                     list[#list + 1] = {
-                        unit = unit, name = identity.name, isSelf = identity.isSelf,
+                        unit = unit, guid = guid, name = identity.name, isSelf = identity.isSelf,
                         spec = spec, specUnknown = specUnknown, role = role,
                     }
                 end
@@ -1263,11 +1263,11 @@ local function Rebuild()
             bars[i] = bar
         end
         if testMode then
-            bar.unit, bar.fake = nil, info
+            bar.unit, bar.fake, bar.guid = nil, info, nil
             bar.name:SetText(info.name)
             SetSpecIcon(bar, specInfoByID[info.specID], false)
         else
-            bar.unit, bar.fake = info.unit, nil
+            bar.unit, bar.fake, bar.guid = info.unit, nil, info.guid
             bar.name:SetText(info.name or Call(UnitName, info.unit) or "?")
             SetSpecIcon(bar, info.spec, info.specUnknown)
             unitToBar[info.unit] = bar
@@ -1277,7 +1277,7 @@ local function Rebuild()
         RefreshBar(bar, true)
     end
     for i = activeBars + 1, #bars do
-        bars[i].unit, bars[i].fake, bars[i].state, bars[i].frac = nil, nil, nil, nil
+        bars[i].unit, bars[i].fake, bars[i].guid, bars[i].state, bars[i].frac = nil, nil, nil, nil, nil
     end
     wipe(groups)
     for i = 1, activeBars do
@@ -1311,6 +1311,25 @@ ScheduleRebuild = function(force)
     end
 end
 
+-- The game does not always send a roster event when the group changes (or
+-- sends it before the group is updated, e.g. when you leave). So every full
+-- refresh checks that the group type and size are the same and every bar's
+-- unit is still there and still the same player; otherwise it rebuilds.
+local function RosterChanged()
+    if testMode then return false end
+    if rosterKey ~= RosterKey() then return true end
+    for i = 1, activeBars do
+        local bar = bars[i]
+        local unit = bar.unit
+        if unit then
+            if Plain(Call(UnitExists, unit)) == false then return true end
+            local guid = Plain(Call(UnitGUID, unit))
+            if guid and bar.guid and guid ~= bar.guid then return true end
+        end
+    end
+    return false
+end
+
 local function OnUpdate(self, elapsed)
     if testMode then
         AnimateFakes(elapsed)
@@ -1322,6 +1341,10 @@ local function OnUpdate(self, elapsed)
     refreshTimer = refreshTimer + elapsed
     if refreshTimer >= REFRESH_INTERVAL then
         refreshTimer, dirtyTimer, dirtyPending = 0, 0, false
+        if RosterChanged() then
+            Rebuild()
+            return
+        end
         for i = 1, activeBars do
             local bar = bars[i]
             bar.dirty, bar.dirtyAura = nil, nil
@@ -1719,6 +1742,9 @@ local EVENT_KIND = {
     UNIT_CONNECTION = "unit",
     UNIT_AURA = "aura",
     GROUP_ROSTER_UPDATE = "roster",
+    GROUP_LEFT = "roster",
+    GROUP_JOINED = "roster",
+    GROUP_FORMED = "roster",
     PLAYER_ENTERING_WORLD = "roster",
     PLAYER_ROLES_ASSIGNED = "roster",
     ROLE_CHANGED_INFORM = "roster",
