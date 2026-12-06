@@ -39,6 +39,8 @@ local DEFAULTS = {
     summary      = true,  -- overall average at the bottom (when it adds something)
     showUnknown  = false, -- show players whose spec is not known yet (when it matters)
     specIcons    = true,  -- spec icon at the start of each bar
+    minimapIcon  = true,  -- button on the minimap (Minimap.lua)
+    minimapAngle = 225,   -- its position around the minimap, in degrees
     lang         = "hu",
     debug        = false,
 }
@@ -1541,6 +1543,8 @@ local function SetOption(key, value)
         UpdateAverages()
     elseif key == "showSelf" or key == "showUnknown" or key == "specIcons" or key == "healersInCombat" then
         ScheduleRebuild(true)
+    elseif key == "minimapIcon" then
+        if ns.UpdateMinimapButton then ns.UpdateMinimapButton() end
     end
 end
 
@@ -1697,6 +1701,8 @@ local function HandleSlash(msg)
         ToggleOption("hideInCombat", L.optHideInCombat)
     elseif cmd == "summary" then
         ToggleOption("summary", L.optSummary)
+    elseif cmd == "minimap" then
+        ToggleOption("minimapIcon", L.optMinimap)
     elseif cmd == "headers" then
         ToggleOption("roleHeaders", L.optRoleHeaders)
     elseif cmd == "self" then
@@ -1792,6 +1798,7 @@ local function Initialize()
     end
 
     Rebuild()
+    if ns.CreateMinimapButton then ns.CreateMinimapButton() end
 
     if not db.welcomed then
         db.welcomed = true
@@ -1847,6 +1854,7 @@ ns.GetL = function() return L end
 ns.IsRoleEnabled = IsRoleEnabled
 ns.SetRoleEnabled = SetRoleEnabled
 ns.SetOption = SetOption
+ns.ToggleLock = function() SetLocked(not db.locked) end
 ns.FONT = FONT
 ns.WHITE_TEXTURE = WHITE_TEXTURE
 ns.BACKDROP_TEMPLATE = BACKDROP_TEMPLATE

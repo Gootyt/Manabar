@@ -206,6 +206,12 @@ method(Region, "IsVisible", function(self) return isVisible(self) end)
 method(Region, "SetAlpha", function(self, a) self.__alpha = M.reveal(a) end)
 method(Region, "GetAlpha", function(self) return self.__alpha end)
 method(Region, "GetLeft", function(self) return (rect(self)) end)
+method(Region, "GetCenter", function(self)
+    if self.__center then return self.__center[1], self.__center[2] end
+    local left, top = rect(self)
+    if not left then return nil end
+    return left + (self.__w or 0) / 2, top - (self.__h or 0) / 2
+end)
 method(Region, "GetTop", function(self)
     local _, top = rect(self)
     return top
@@ -992,6 +998,18 @@ function M.install(opts)
     M.UIParent.__w, M.UIParent.__h = 1600, 900
     _G.GameTooltip = newObject("GameTooltip", "GameTooltip", M.UIParent)
     _G.GameTooltip.__shown = false
+
+    -- Minimap: 140 x 140, its center at (1500, 800) on the screen.
+    M.minimap = newObject("Frame", "Minimap", M.UIParent)
+    M.minimap.__w, M.minimap.__h, M.minimap.__center = 140, 140, { 1500, 800 }
+    if opts.noMinimap then _G.Minimap = nil end
+    M.cursor = { 0, 0 }
+    _G.GetCursorPosition = function() return M.cursor[1], M.cursor[2] end
+    _G.GetMinimapShape = nil
+    _G.ManabarMinimapButton = nil
+    _G.Manabar_OnAddonCompartmentClick = nil
+    _G.Manabar_OnAddonCompartmentEnter = nil
+    _G.Manabar_OnAddonCompartmentLeave = nil
 end
 
 -- Loads the addon files listed in the TOC, in order, with one shared namespace.

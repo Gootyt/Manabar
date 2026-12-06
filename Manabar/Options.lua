@@ -35,6 +35,7 @@ local OPTIONS = {
     { key = "showUnknown",  text = "optShowUnknown" },
     { key = "specIcons",    text = "optSpecIcons" },
     { key = "locked",       text = "optLocked" },
+    { key = "minimapIcon",  text = "optMinimap" },
 }
 
 local win

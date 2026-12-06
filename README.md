@@ -23,6 +23,10 @@ Alapból harcon kívül mindenki látszik, harc közben csak a healerek.
   mutatná, mint a fejléc).
 - **Mozgatható**: feloldott állapotban bal egérgombbal húzható. Rögzítés: jobb klikk
   az ablakon vagy `/manabar lock`.
+- **Minimap ikon**: bal klikk – beállítások, jobb klikk – ablak rögzítése / feloldása,
+  húzással körbevihető a minimap körül (a helyét megjegyzi). Elrejthető a beállításokban
+  vagy a `/manabar minimap` paranccsal; a minimap addonmenüjében is ott van, ha a kliensben
+  van ilyen.
 - **Beállítások ablak** a fogaskerék ikonra kattintva (vagy `/manabar`):
   - harc közben csak a healerek látszanak (alapból be)
   - csak harcon kívül látszik
@@ -32,6 +36,7 @@ Alapból harcon kívül mindenki látszik, harc közben csak a healerek.
   - akinek még nem ismert a szerepe, az is látszódjon-e (alapból nem)
   - spec ikon a bar elején
   - ablak rögzítése
+  - minimap ikon
   - **kinek a manáját mutassa**: szerep szerint – **Healer**, **DPS**, **Tank**
     (bármelyik kombináció). Alapból mindhárom be van pipálva.
 - Offline / halott állapot szürke barral („Offline”, „Halott”).
@@ -73,6 +78,7 @@ Első indításkor az ablak feloldva, középen jelenik meg: húzd a helyére, m
 | `/manabar remove [név]` | törlés a kézi listákról |
 | `/manabar list` | kézi listák kiírása |
 | `/manabar test` | tesztmód minta healerekkel (pozicionáláshoz, kipróbáláshoz) |
+| `/manabar minimap` | minimap ikon be/ki |
 | `/manabar lang hu` / `lang en` | nyelv |
 | `/manabar diag` | kiírja, mit enged olvasni a játék (név, kaszt, mana: olvasható vagy `secret`) – harc közben is futtatható, hibabejelentéshez |
 | `/manabar debug` | hibakeresési üzenetek be/ki (hibabejelentéshez hasznos) |
