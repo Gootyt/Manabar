@@ -720,6 +720,7 @@ function API.UnitIsUnit(a, b)
     return same
 end
 function API.UnitGroupRolesAssigned(unit)
+    if M.state.kind == "solo" then return "NONE" end -- no group, no group role
     local m = member(unit)
     return m and m.role or "NONE"
 end

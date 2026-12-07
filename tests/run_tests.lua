@@ -481,14 +481,58 @@ test("/manabar diag reports what the game lets the addon read", function()
     noDebugErrors()
 end)
 
+test("alone (no group): your own mana is shown", function()
+    local ns = start({ group = "solo", members = { party5()[1] } }) -- Myra, Holy Priest
+    eq(names(ns), "Myra", "your own bar")
+    eq(byName(ns, "Myra").perc, "80%", "your mana")
+    eq(byName(ns, "Myra").icon, M.specIcon(257), "Holy icon")
+    eq(ns.GetHeader("HEALER").name.__text, "Healer (1)", "in the healer group")
+    truthy(ManabarFrame:IsShown(), "frame shown")
+    M.member("player").mana = 3000
+    M.fire("UNIT_POWER_FREQUENT", "player", "MANA")
+    M.run(0.15)
+    eq(byName(ns, "Myra").perc, "30%", "updates")
+    noDebugErrors()
+end)
+
+test("alone: the same rules as in a group", function()
+    local ns = start({ group = "solo", members = { party5()[1] }, realDefaults = true })
+    M.setCombat(true)
+    eq(names(ns), "Myra", "a healer stays in combat")
+    M.setCombat(false)
+
+    local shadow = party5()[1]
+    shadow.spec = 258 -- Shadow Priest
+    ns = start({ group = "solo", members = { shadow }, realDefaults = true })
+    eq(names(ns), "Myra", "shown out of combat (dps ticked by default)")
+    M.setCombat(true)
+    eq(ns.GetActiveBars(), 0, "healers only in combat: hidden")
+    M.setCombat(false)
+
+    ns = start({ group = "solo", members = { party5()[1] }, db = { welcomed = true, debug = true, showSelf = false } })
+    eq(ns.GetActiveBars(), 0, "'show my own mana' off: nothing")
+
+    ns = start({ group = "solo", members = { { name = "Brug", class = "WARRIOR", isPlayer = true } } })
+    eq(ns.GetActiveBars(), 0, "a warrior has no mana bar")
+end)
+
+test("alone, then joining a group: the others are added", function()
+    local ns = start({ group = "solo", members = { party5()[1] } })
+    eq(names(ns), "Myra", "alone")
+    M.setGroup("party", party5())
+    M.fire("GROUP_JOINED")
+    M.run(0.3)
+    eq(names(ns), "Myra,Fern,Thalia", "the group's healers")
+end)
+
 test("leaving the group removes the bars, even if no roster event comes", function()
     local ns = start({ group = "party" })
     eq(names(ns), "Myra,Fern,Thalia", "in the group")
     M.setGroup("solo", { party5()[1] }) -- you left; the game sent nothing (yet)
     M.run(0.6)
-    eq(ns.GetActiveBars(), 0, "no bars for the old members")
-    falsy(ns.GetHeader("HEALER"):IsShown(), "no role header")
-    for i = 1, #ns.bars do falsy(ns.bars[i]:IsShown(), "bar " .. i .. " hidden") end
+    eq(names(ns), "Myra", "only your own bar is left")
+    eq(ns.GetHeader("HEALER").name.__text, "Healer (1)", "role header updated")
+    for i = 2, #ns.bars do falsy(ns.bars[i]:IsShown(), "bar " .. i .. " hidden") end
     noDebugErrors()
 end)
 
@@ -497,8 +541,8 @@ test("leaving the group: GROUP_LEFT alone is enough", function()
     M.setGroup("solo", { party5()[1] })
     M.fire("GROUP_LEFT")
     M.run(0.3)
-    eq(ns.GetActiveBars(), 0, "no bars")
-    falsy(ManabarFrame:IsShown(), "locked and empty: hidden")
+    eq(names(ns), "Myra", "only your own bar")
+    truthy(ManabarFrame:IsShown(), "still shown: your own mana")
 end)
 
 test("leaving the group: the roster event came before the game updated the group", function()
@@ -508,7 +552,7 @@ test("leaving the group: the roster event came before the game updated the group
     eq(names(ns), "Myra,Fern,Thalia", "still listed")
     M.setGroup("solo", { party5()[1] }) -- ... then the group is gone, without a new event
     M.run(0.6)
-    eq(ns.GetActiveBars(), 0, "cleaned up anyway")
+    eq(names(ns), "Myra", "cleaned up anyway: only you are left")
 end)
 
 test("a member replaced without a roster event is noticed (unit points to someone else)", function()

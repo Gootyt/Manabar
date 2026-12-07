@@ -7,6 +7,8 @@ Alapból harcon kívül mindenki látszik, harc közben csak a healerek.
 ## Mit tud
 
 - **Egy bar játékosonként**: a bal oldalon a spec ikonja és a név, a jobb oldalon a mana %-a.
+  Egyedül (csapat nélkül) a saját manád látszik, ugyanazokkal a szabályokkal, mint
+  csapatban (szerep-szűrés, „A saját manám is látszik” opció).
 - **Ivás jelzése**: ha valaki iszik (Drink buff), egy pohár ikon és az „Iszik” felirat
   jelenik meg a baron.
 - **Színátmenet**: 100%-on zöld, 50%-on sárga, 0%-on piros, közte folyamatos átmenet.

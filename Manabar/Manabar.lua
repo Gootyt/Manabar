@@ -679,6 +679,9 @@ local function GetGroupUnits(out)
             n = n + 1
             out[n] = "party" .. i
         end
+    else
+        n = 1
+        out[1] = "player" -- alone: your own bar (same rules as in a group)
     end
     for i = #out, n + 1, -1 do out[i] = nil end
     return n
