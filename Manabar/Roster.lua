@@ -363,23 +363,39 @@ local function Evaluate(unit, guid, identity)
     return show, spec, spec == nil, inspect, nil
 end
 
+local MAX_RAID, MAX_PARTY = 40, 4
+
+local function GroupKind()
+    if Plain(Call(IsInRaid)) then return "raid" end
+    if Plain(Call(IsInGroup)) then return "party" end
+    return "solo"
+end
+
+-- A group size from the game, or the fallback if it cannot be read.
+local function GroupSize(fn, fallback)
+    local n = Plain(Call(fn))
+    if type(n) == "number" then return n end
+    return fallback
+end
+
 local function GetGroupUnits(out)
     local n = 0
-    if IsInRaid and IsInRaid() then
-        for i = 1, (GetNumGroupMembers and GetNumGroupMembers() or 0) do
+    local kind = GroupKind()
+    if kind == "raid" then
+        -- size unreadable: every raid slot is tried, UnitExists sorts them out
+        for i = 1, math.min(GroupSize(GetNumGroupMembers, MAX_RAID), MAX_RAID) do
             n = n + 1
             out[n] = "raid" .. i
-        end
-    elseif IsInGroup and IsInGroup() then
-        n = n + 1
-        out[n] = "player"
-        for i = 1, (GetNumSubgroupMembers and GetNumSubgroupMembers() or 0) do
-            n = n + 1
-            out[n] = "party" .. i
         end
     else
         n = 1
         out[1] = "player" -- alone: your own bar (same rules as in a group)
+        if kind == "party" then
+            for i = 1, math.min(GroupSize(GetNumSubgroupMembers, MAX_PARTY), MAX_PARTY) do
+                n = n + 1
+                out[n] = "party" .. i
+            end
+        end
     end
     for i = #out, n + 1, -1 do out[i] = nil end
     return n
@@ -398,31 +414,33 @@ local function SortEntries(a, b)
     return a.unit < b.unit
 end
 
+local function AddUnit(list, unit)
+    if Plain(Call(UnitExists, unit)) == false then return end
+    local guid = Plain(Call(UnitGUID, unit))
+    if guid then guidToUnit[guid] = unit end
+    local identity = UnitIdentity(unit, guid)
+    if not identity or (identity.isSelf and not S.db.showSelf) then return end
+    local show, spec, specUnknown, inspect, role = Evaluate(unit, guid, identity)
+    if show then
+        list[#list + 1] = {
+            unit = unit, guid = guid, name = identity.name, isSelf = identity.isSelf,
+            spec = spec, specUnknown = specUnknown, role = role,
+        }
+    end
+    if inspect then QueueInspect(guid, inspect == "urgent") end
+end
+
 -- The players to show, sorted: healers, dps, tanks, unknown role; you first
--- within your group, then by name.
+-- within your group, then by name. An error in one player's data only leaves
+-- that player out.
 function ns.CollectUnits()
     local list = {}
     wipe(guidToUnit)
     local n = GetGroupUnits(scratchUnits)
     for i = 1, n do
-        local unit = scratchUnits[i]
-        if Plain(Call(UnitExists, unit)) ~= false then
-            local guid = Plain(Call(UnitGUID, unit))
-            if guid then guidToUnit[guid] = unit end
-            local identity = UnitIdentity(unit, guid)
-            if identity and (not identity.isSelf or S.db.showSelf) then
-                local show, spec, specUnknown, inspect, role = Evaluate(unit, guid, identity)
-                if show then
-                    list[#list + 1] = {
-                        unit = unit, guid = guid, name = identity.name, isSelf = identity.isSelf,
-                        spec = spec, specUnknown = specUnknown, role = role,
-                    }
-                end
-                if inspect then QueueInspect(guid, inspect == "urgent") end
-            end
-        end
+        ns.Protect(AddUnit, list, scratchUnits[i])
     end
-    table.sort(list, SortEntries)
+    ns.Protect(table.sort, list, SortEntries)
     ScheduleInspect()
     return list
 end
@@ -432,13 +450,7 @@ end
 -------------------------------------------------------------------------------
 
 function ns.RosterKey()
-    local kind = "solo"
-    if IsInRaid and IsInRaid() then
-        kind = "raid"
-    elseif IsInGroup and IsInGroup() then
-        kind = "party"
-    end
-    return kind .. (Plain(Call(GetNumGroupMembers)) or 0)
+    return GroupKind() .. tostring(GroupSize(GetNumGroupMembers, "?"))
 end
 
 -- The game does not always send a roster event when the group changes (or

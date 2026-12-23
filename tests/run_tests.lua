@@ -564,6 +564,62 @@ test("a member replaced without a roster event is noticed (unit points to someon
     eq(names(ns), "Myra,Fern,Nimue", "the new member, not a stale bar")
 end)
 
+test("hidden frame (locked, nothing to show): a group change without an event is noticed", function()
+    local ns = start({ group = "solo", members = { { name = "Brug", class = "WARRIOR", isPlayer = true } },
+        db = { welcomed = true, debug = true, locked = true } })
+    falsy(ManabarFrame:IsShown(), "hidden: a warrior has no mana bar")
+    local members = party5()
+    members[1].isPlayer = nil
+    members[3].isPlayer = true -- you are Brug, the warrior tank
+    M.setGroup("party", members) -- joined; the game sent no event (yet)
+    M.run(0.6)
+    eq(names(ns), "Fern,Myra,Thalia", "the healers of the new group")
+    truthy(ManabarFrame:IsShown(), "shown again")
+    noDebugErrors()
+end)
+
+test("unreadable group size: no error, the bars stay", function()
+    local ns = start({ group = "party" })
+    M.flags.secretGroupSize = true
+    M.fire("GROUP_ROSTER_UPDATE")
+    M.run(0.6)
+    eq(names(ns), "Myra,Fern,Thalia", "same bars")
+    noDebugErrors()
+    notContains(M.chatText(), ns.GetL().errorOnce, "no error")
+end)
+
+test("unexpected error in one player's data: the others are shown, reported once", function()
+    local members = party5()
+    members[2].name = 12345 -- Thalia's name is not a string: an error while she is evaluated
+    local ns = start({ group = "party", members = members })
+    eq(names(ns), "Myra,Fern", "the others are listed")
+    M.fire("GROUP_ROSTER_UPDATE")
+    M.run(0.6)
+    local text = M.chatText()
+    local _, count = text:gsub(ns.GetL().errorOnce:gsub("%p", "%%%0"), "")
+    eq(count, 1, "the error message is shown once")
+    slash("debug") -- off
+    slash("debug") -- on: shows the last error
+    contains(M.chatText(), "Utolsó hiba:", "last error on /manabar debug")
+    contains(M.chatText(), "index", "with the details")
+end)
+
+test("unexpected error while refreshing one bar: the other bars keep updating", function()
+    local ns = start({ group = "party" })
+    ns.bars[1].drinkIcon.SetShown = function() error("broken widget") end -- Myra's bar
+    M.member("player").auras = { "Drink" }
+    M.member("party3").mana = 5000
+    M.fire("UNIT_AURA", "player")
+    M.fire("UNIT_POWER_FREQUENT", "party3", "MANA")
+    M.run(0.15)
+    eq(byName(ns, "Fern").perc, "50%", "Fern still updated")
+    M.member("party1").mana = 1000
+    M.run(0.6)
+    eq(byName(ns, "Thalia").perc, "10%", "full refresh still runs")
+    local _, count = M.chatText():gsub(ns.GetL().errorOnce:gsub("%p", "%%%0"), "")
+    eq(count, 1, "reported once")
+end)
+
 test("role header: name, count and the role's average; layout", function()
     local ns = start({ group = "party" })
     local header = ns.GetHeader("HEALER")

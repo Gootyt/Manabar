@@ -767,16 +767,21 @@ function API.UnitPowerPercent(unit, powerType, unmodified, curve)
 end
 function API.IsInRaid() return M.state.kind == "raid" end
 function API.IsInGroup() return M.state.kind ~= "solo" end
+-- flags.secretGroupSize: the group size comes back as a secret value.
+local function groupSize(n)
+    if M.flags.secretGroupSize then return M.secret(n) end
+    return n
+end
 function API.GetNumGroupMembers()
     local st = M.state
-    if st.kind == "raid" then return #st.raid end
-    if st.kind == "party" then return #st.party + 1 end
-    return 0
+    if st.kind == "raid" then return groupSize(#st.raid) end
+    if st.kind == "party" then return groupSize(#st.party + 1) end
+    return groupSize(0)
 end
 function API.GetNumSubgroupMembers()
     local st = M.state
-    if st.kind == "party" then return #st.party end
-    return 0
+    if st.kind == "party" then return groupSize(#st.party) end
+    return groupSize(0)
 end
 local CLASS_NAMES = { [2] = "Paladin", [3] = "Hunter", [5] = "Priest", [7] = "Shaman", [8] = "Mage",
     [9] = "Warlock", [11] = "Druid" }
@@ -925,7 +930,7 @@ function M.install(opts)
     M.flags = { restricted = false, secretMax = false, secretFlags = false, secretNames = false,
         secretCompare = false, auraRestricted = nil, colorMode = "fields", inspectNeverAnswers = false,
         secretClass = false, secretGuid = false, secretExists = false,
-        customCurvesFail = false, allCurvesFail = false }
+        customCurvesFail = false, allCurvesFail = false, secretGroupSize = false }
     M.state = { kind = "solo", party = {}, raid = {}, player = nil, target = nil, inCombat = false }
     -- classID -> { { specID, name, role }, ... } (WoW Forever: 3 specs per class)
     M.classSpecData = {

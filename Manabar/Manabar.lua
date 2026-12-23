@@ -86,12 +86,22 @@ local function UpdateVisibility()
     end
 end
 
-local function Rebuild()
-    if not frame then return end
+-- One bar's error must not stop the others: reported, then the next bar.
+local function SafeRefreshBar(bar, scanAura)
+    local ok, err = pcall(RefreshBar, bar, scanAura)
+    if not ok then ns.ReportError(err) end
+end
+
+local function SafeUpdateAverages()
+    local ok, err = pcall(UpdateAverages)
+    if not ok then ns.ReportError(err) end
+end
+
+local function RebuildList()
     S.rosterKey = ns.RosterKey()
-    wipe(unitToBar)
     local testMode = S.testMode
     local list = testMode and ns.FAKE_PLAYERS or ns.CollectUnits()
+    wipe(unitToBar)
     local activeBars = #list
     S.activeBars = activeBars
     for i = 1, activeBars do
@@ -113,7 +123,7 @@ local function Rebuild()
             if info.isSelf then unitToBar.player = bar end
         end
         bar.dirty, bar.dirtyAura = nil, nil
-        RefreshBar(bar, true)
+        SafeRefreshBar(bar, true)
     end
     for i = activeBars + 1, #bars do
         bars[i].unit, bars[i].fake, bars[i].guid, bars[i].state, bars[i].frac = nil, nil, nil, nil, nil
@@ -130,8 +140,14 @@ local function Rebuild()
     end
     ns.UpdateHeaderTexts()
     Layout()
-    UpdateAverages()
+    SafeUpdateAverages()
     UpdateVisibility()
+end
+
+-- Builds the list of bars anew (an error is reported, not raised).
+local function Rebuild()
+    if not frame then return end
+    ns.Protect(RebuildList)
 end
 ns.Rebuild = Rebuild
 
@@ -156,8 +172,8 @@ local function OnUpdate(_, elapsed)
     local activeBars = S.activeBars
     if S.testMode then
         ns.AnimateFakes(elapsed)
-        for i = 1, activeBars do RefreshBar(bars[i], true) end
-        UpdateAverages()
+        for i = 1, activeBars do SafeRefreshBar(bars[i], true) end
+        SafeUpdateAverages()
         return
     end
 
@@ -171,9 +187,9 @@ local function OnUpdate(_, elapsed)
         for i = 1, activeBars do
             local bar = bars[i]
             bar.dirty, bar.dirtyAura = nil, nil
-            RefreshBar(bar, true)
+            SafeRefreshBar(bar, true)
         end
-        UpdateAverages()
+        SafeUpdateAverages()
         return
     end
 
@@ -186,10 +202,27 @@ local function OnUpdate(_, elapsed)
         if bar.dirty then
             local scanAura = bar.dirtyAura
             bar.dirty, bar.dirtyAura = nil, nil
-            RefreshBar(bar, scanAura)
+            SafeRefreshBar(bar, scanAura)
         end
     end
-    UpdateAverages()
+    SafeUpdateAverages()
+end
+
+-- While the main frame is hidden (locked with nothing to show, "only out of
+-- combat" in a fight, or the whole interface hidden) its OnUpdate does not
+-- run. The roster check goes on here, so a group change that came without a
+-- roster event is still noticed.
+local hiddenTimer = 0
+
+local function Watchdog(_, elapsed)
+    if not frame or frame:IsVisible() then
+        hiddenTimer = 0
+        return
+    end
+    hiddenTimer = hiddenTimer + elapsed
+    if hiddenTimer < REFRESH_INTERVAL then return end
+    hiddenTimer = 0
+    if ns.RosterChanged() then Rebuild() end
 end
 
 -------------------------------------------------------------------------------
@@ -371,7 +404,7 @@ local function CreateMainFrame()
         end
     end)
     frame:SetScript("OnLeave", ns.HideTooltip)
-    frame:SetScript("OnUpdate", OnUpdate)
+    frame:SetScript("OnUpdate", function(self, elapsed) ns.Protect(OnUpdate, self, elapsed) end)
 end
 
 -------------------------------------------------------------------------------
@@ -470,16 +503,7 @@ local function Initialize()
     end
 end
 
-eventFrame:SetScript("OnEvent", function(self, event, arg1)
-    if event == "ADDON_LOADED" then
-        if arg1 == ns.ADDON_NAME then
-            self:UnregisterEvent("ADDON_LOADED")
-            Initialize()
-        end
-        return
-    end
-    if not S.db then return end
-
+local function OnEvent(event, arg1)
     local kind = EVENT_KIND[event]
     if kind == "unit" or kind == "aura" then
         local bar = unitToBar[arg1]
@@ -503,7 +527,19 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
         Rebuild()
         if not S.inCombat then ns.ScheduleInspect() end
     end
+end
+
+eventFrame:SetScript("OnEvent", function(self, event, arg1)
+    if event == "ADDON_LOADED" then
+        if arg1 == ns.ADDON_NAME then
+            self:UnregisterEvent("ADDON_LOADED")
+            Initialize()
+        end
+        return
+    end
+    if S.db then ns.Protect(OnEvent, event, arg1) end
 end)
+eventFrame:SetScript("OnUpdate", function(self, elapsed) ns.Protect(Watchdog, self, elapsed) end)
 eventFrame:RegisterEvent("ADDON_LOADED")
 
 -------------------------------------------------------------------------------

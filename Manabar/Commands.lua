@@ -176,6 +176,7 @@ local function HandleSlash(msg)
         S.db.debug = not S.db.debug
         ns.ClearDebugHistory()
         Print(S.db.debug and L.debugOn or L.debugOff)
+        if S.db.debug and S.lastError then Print(L.lastError, S.lastError) end
     else
         Print(L.unknown, cmd)
     end

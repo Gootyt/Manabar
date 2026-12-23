@@ -89,6 +89,7 @@ local S = {
     frame = nil,       -- the main frame (Manabar.lua)
     summaryBar = nil,  -- the overall average at the bottom (Average.lua)
     rosterKey = nil,   -- group type + size at the last rebuild
+    lastError = nil,   -- the last unexpected error (/manabar debug)
 }
 ns.state = S
 
@@ -154,6 +155,28 @@ end
 
 function ns.ClearDebugHistory()
     wipe(seenErrors)
+end
+
+local errorReported = false
+
+-- An unexpected error (for example a game patch that hides another value):
+-- told once per session, the details go to /manabar debug, and the rest of the
+-- addon keeps working.
+function ns.ReportError(err)
+    err = tostring(err)
+    S.lastError = err
+    ns.Debug(err)
+    if not errorReported then
+        errorReported = true
+        Print(ns.T("errorOnce"))
+    end
+end
+
+-- Calls fn(...) and reports an error instead of raising it. Returns ok.
+function ns.Protect(fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then ns.ReportError(err) end
+    return ok
 end
 
 function ns.GradientRGB(p)

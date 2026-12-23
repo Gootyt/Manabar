@@ -39,6 +39,8 @@ ns.STRINGS = {
         langHelp = "Használat: /manabar lang hu | en",
         invalid  = "Érvénytelen érték: %s (megengedett: %s - %s)",
         unknown  = "Ismeretlen parancs: %s - súgó: /manabar help",
+        errorOnce = "Hiba történt frissítés közben, a többi bar tovább frissül. Részletek: /manabar debug",
+        lastError = "Utolsó hiba: %s",
 
         optTitle        = "Manabar - beállítások",
         optDisplay      = "Megjelenítés",
@@ -121,6 +123,8 @@ ns.STRINGS = {
         langHelp = "Usage: /manabar lang hu | en",
         invalid  = "Invalid value: %s (allowed: %s - %s)",
         unknown  = "Unknown command: %s - help: /manabar help",
+        errorOnce = "An error occurred while updating; the other bars keep updating. Details: /manabar debug",
+        lastError = "Last error: %s",
 
         optTitle        = "Manabar - settings",
         optDisplay      = "Display",
