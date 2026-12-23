@@ -466,7 +466,7 @@ test("all curves refused: the raw mana is shown", function()
 end)
 
 test("/manabar diag reports what the game lets the addon read", function()
-    local ns = start({ group = "party" })
+    start({ group = "party" })
     M.setCombat(true)
     M.flags.restricted = true
     M.flags.secretNames = true
@@ -658,7 +658,7 @@ test("secret mana: the summary bar draws the exact average, length and color", f
     M.fire("UNIT_POWER_FREQUENT", "party1", "MANA")
     M.fire("UNIT_POWER_FREQUENT", "party3", "MANA")
     M.run(0.15)
-    length, r, g = visualAverage(ns)
+    length, _, g = visualAverage(ns)
     near(length, (0.8 + 1 + 1) / 3, "follows mana changes", 1e-9)
     near(g, 1, "green when almost full", 1e-9)
 
@@ -926,7 +926,7 @@ test("locked, healers in combat: a group without healers hides in combat", funct
         { name = "Myra", class = "MAGE", role = "DAMAGER", mana = 5000, maxMana = 10000, isPlayer = true },
         { name = "Zed", class = "WARLOCK", role = "DAMAGER", mana = 7000, maxMana = 10000 },
     }
-    local ns = start({ group = "party", members = members, realDefaults = true,
+    start({ group = "party", members = members, realDefaults = true,
         db = { welcomed = true, debug = true, locked = true } })
     truthy(ManabarFrame:IsShown(), "dps shown out of combat")
     M.setCombat(true)
@@ -998,7 +998,7 @@ test("lock, drag, right-click, scale and reset", function()
     onDragStop(ManabarFrame)
     near(ManabarDB.pos.x, 300, "x")
     near(ManabarDB.pos.y, 500, "y")
-    local point, rel, relPoint, x, y = ManabarFrame:GetPoint(1)
+    local point, _, relPoint = ManabarFrame:GetPoint(1)
     eq(point .. " " .. relPoint, "TOPLEFT BOTTOMLEFT", "anchored by the top left corner")
     falsy(ManabarFrame:IsUserPlaced(), "no layout-cache placement")
 
@@ -1087,7 +1087,7 @@ test("language switch updates bars and the options window", function()
     local members = party5()
     members[4].dead = true
     local ns = start({ group = "party", members = members })
-    local win = openOptions(ns)
+    openOptions(ns)
     slash("lang en")
     eq(byName(ns, "Fern").perc, "Dead", "state text")
     eq(byName(ns, "Thalia").drinking, true, "still drinking")
@@ -1226,8 +1226,20 @@ test("no minimap frame: no button, no error", function()
     noDebugErrors()
 end)
 
+-- The Lua files of the addon, in load order (from the TOC).
+local function addonFiles()
+    local files = {}
+    for line in io.lines(ADDON_DIR .. "/Manabar.toc") do
+        line = line:gsub("%s+$", "")
+        if line:find("%.lua$") and not line:find("^#") then files[#files + 1] = line end
+    end
+    return files
+end
+
 test("no text uses letters the game font cannot draw", function()
-    for _, file in ipairs({ "Locales.lua", "Manabar.lua", "Options.lua" }) do
+    local files = addonFiles()
+    truthy(#files >= 4, "files listed in the TOC")
+    for _, file in ipairs(files) do
         local f = assert(io.open(ADDON_DIR .. "/" .. file, "rb"))
         local s = f:read("*a")
         f:close()

@@ -43,10 +43,7 @@ local labels = {}       -- { fontString, text key } for re-translation
 local optionChecks = {} -- { checkButton, SavedVariables key }
 local roleChecks = {}   -- { checkButton, role }
 
-local function T(key)
-    local texts = ns.GetL()
-    return texts and texts[key] or key
-end
+local T = ns.T
 
 local function NewText(parent, size, r, g, b)
     local fs = parent:CreateFontString(nil, "OVERLAY")

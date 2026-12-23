@@ -28,10 +28,7 @@ local MINIMAP_SHAPES = {
 
 local button
 
-local function T(key)
-    local texts = ns.GetL()
-    return texts and texts[key] or key
-end
+local T = ns.T
 
 local function UpdatePosition()
     local angle = math.rad(ns.GetDB().minimapAngle or 225)
@@ -74,18 +71,11 @@ local function OnClick(_, mouseButton)
 end
 
 local function ShowTooltip(owner)
-    if not GameTooltip or not owner then return end
-    GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
-    GameTooltip:SetText("Manabar")
-    GameTooltip:AddLine(T("minimapTipLeft"), 1, 1, 1)
-    GameTooltip:AddLine(T("minimapTipRight"), 1, 1, 1)
-    GameTooltip:AddLine(T("minimapTipDrag"), 0.7, 0.7, 0.7)
-    GameTooltip:Show()
+    ns.ShowTooltip(owner, "ANCHOR_LEFT", "Manabar", T("minimapTipLeft"), T("minimapTipRight"),
+        { T("minimapTipDrag"), 0.7, 0.7, 0.7 })
 end
 
-local function HideTooltip(owner)
-    if GameTooltip and GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
-end
+local HideTooltip = ns.HideTooltip
 
 function ns.UpdateMinimapButton()
     if not button then return end

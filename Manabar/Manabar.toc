@@ -9,6 +9,11 @@
 ## AddonCompartmentFuncOnLeave: Manabar_OnAddonCompartmentLeave
 
 Locales.lua
+Core.lua
+Roster.lua
+Bars.lua
+Average.lua
 Manabar.lua
+Commands.lua
 Options.lua
 Minimap.lua
