@@ -620,6 +620,41 @@ test("unexpected error while refreshing one bar: the other bars keep updating", 
     eq(count, 1, "reported once")
 end)
 
+test("power events of other power types (energy, rage) do not refresh the bars", function()
+    local ns = start({ group = "party" })
+    M.run(0.1) -- just after a full refresh
+    M.member("party1").mana = 1000
+    M.fire("UNIT_POWER_FREQUENT", "party1", "ENERGY")
+    M.run(0.15)
+    eq(byName(ns, "Thalia").perc, "45%", "no refresh for energy")
+    M.fire("UNIT_POWER_FREQUENT", "party1", "MANA")
+    M.run(0.15)
+    eq(byName(ns, "Thalia").perc, "10%", "refreshed for mana")
+end)
+
+test("averages: only the changed role group is recalculated, at most 4 times a second", function()
+    local ns = start({ group = "party", realDefaults = true }) -- healers and a dps mage
+    M.run(0.1) -- just after a full refresh (that updates every average)
+    local counts = { HEALER = 0, DAMAGER = 0 }
+    for role in pairs(counts) do
+        local status = ns.GetHeader(role).status
+        local setValue = status.SetValue
+        status.SetValue = function(self, v)
+            counts[role] = counts[role] + 1
+            return setValue(self, v)
+        end
+    end
+    M.member("party4").mana = 5000 -- Zed, the mage
+    for _ = 1, 8 do -- mana events all the time
+        M.fire("UNIT_POWER_FREQUENT", "party4", "MANA")
+        M.run(0.05)
+    end
+    eq(ns.GetHeader("DAMAGER").perc.__text, "50%", "dps average updated")
+    eq(counts.HEALER, 0, "healer average untouched")
+    truthy(counts.DAMAGER >= 1 and counts.DAMAGER <= 2, "dps average at most 4 times a second, got "
+        .. counts.DAMAGER)
+end)
+
 test("role header: name, count and the role's average; layout", function()
     local ns = start({ group = "party" })
     local header = ns.GetHeader("HEALER")
@@ -713,7 +748,7 @@ test("secret mana: the summary bar draws the exact average, length and color", f
     M.member("party3").mana = 10000
     M.fire("UNIT_POWER_FREQUENT", "party1", "MANA")
     M.fire("UNIT_POWER_FREQUENT", "party3", "MANA")
-    M.run(0.15)
+    M.run(0.3) -- the averages follow within a quarter second
     length, _, g = visualAverage(ns)
     near(length, (0.8 + 1 + 1) / 3, "follows mana changes", 1e-9)
     near(g, 1, "green when almost full", 1e-9)

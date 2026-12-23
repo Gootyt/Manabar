@@ -207,16 +207,21 @@ function ns.UpdateHeaderTexts()
     end
 end
 
-function ns.UpdateAverages()
+-- Updates the role headers and the overall average. onlyChanged: only the
+-- groups marked as changed (g.changed) and, if any, the overall average.
+function ns.UpdateAverages(onlyChanged)
     local summaryBar = S.summaryBar
     if not summaryBar then return end
-    if S.db.roleHeaders then
-        for _, g in ipairs(groups) do
+    local headersOn, anyChanged = S.db.roleHeaders, false
+    for _, g in ipairs(groups) do
+        if g.changed then anyChanged = true end
+        if headersOn and (not onlyChanged or g.changed) then
             UpdateAverageBar(GetHeader(g.role), g.first, g.last)
         end
+        g.changed = nil
     end
     if ns.SummaryVisible() then
-        UpdateAverageBar(summaryBar, 1, S.activeBars)
+        if not onlyChanged or anyChanged then UpdateAverageBar(summaryBar, 1, S.activeBars) end
         summaryBar:Show()
     else
         summaryBar:Hide()

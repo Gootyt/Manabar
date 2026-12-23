@@ -15,15 +15,18 @@ local HEADER_HEIGHT    = 16
 local BAR_GAP          = 2
 local SUMMARY_GAP      = 4
 local GROUP_GAP        = 4   -- between the role groups
-local DIRTY_INTERVAL   = 0.1 -- seconds between event driven bar updates
-local REFRESH_INTERVAL = 0.5 -- seconds between full refreshes (state, drinking)
-local REBUILD_DELAY    = 0.2 -- debounce for roster rebuilds
+local DIRTY_INTERVAL   = 0.1  -- seconds between event driven bar updates
+local AVERAGE_INTERVAL = 0.25 -- at most 4 average updates a second
+local REFRESH_INTERVAL = 0.5  -- seconds between full refreshes (state, roster check)
+local AURA_INTERVAL    = 2    -- full refreshes also look for the drinking buff this often
+local REBUILD_DELAY    = 0.2  -- debounce for roster rebuilds
 
 local GEAR_ICON = "Interface\\Icons\\INV_Misc_Gear_01"
 
 local frame, titleText, emptyText, gearButton
 local dirtyPending = false
-local dirtyTimer, refreshTimer = 0, 0
+local dirtyTimer, refreshTimer, auraTimer = 0, 0, 0
+local averagesPending, sinceAverages = false, 0
 local rebuildPending = false
 
 -------------------------------------------------------------------------------
@@ -92,9 +95,22 @@ local function SafeRefreshBar(bar, scanAura)
     if not ok then ns.ReportError(err) end
 end
 
-local function SafeUpdateAverages()
-    local ok, err = pcall(UpdateAverages)
+-- onlyChanged: just the role groups whose bars changed since the last update.
+local function SafeUpdateAverages(onlyChanged)
+    averagesPending, sinceAverages = false, 0
+    local ok, err = pcall(UpdateAverages, onlyChanged)
     if not ok then ns.ReportError(err) end
+end
+
+-- Marks the role group of bars[index] for the next average update.
+local function MarkChanged(index)
+    for _, g in ipairs(groups) do
+        if index >= g.first and index <= g.last then
+            g.changed = true
+            averagesPending = true
+            return
+        end
+    end
 end
 
 local function RebuildList()
@@ -168,6 +184,10 @@ local function ScheduleRebuild(force)
 end
 ns.ScheduleRebuild = ScheduleRebuild
 
+-- Bars are refreshed by events (mana, auras, connection) at most every
+-- DIRTY_INTERVAL; the averages follow at most every AVERAGE_INTERVAL, only for
+-- the role groups that changed. A full refresh every REFRESH_INTERVAL catches
+-- what has no event (dead / alive) and checks the roster.
 local function OnUpdate(_, elapsed)
     local activeBars = S.activeBars
     if S.testMode then
@@ -177,35 +197,45 @@ local function OnUpdate(_, elapsed)
         return
     end
 
+    sinceAverages = sinceAverages + elapsed
     refreshTimer = refreshTimer + elapsed
+    auraTimer = auraTimer + elapsed
     if refreshTimer >= REFRESH_INTERVAL then
         refreshTimer, dirtyTimer, dirtyPending = 0, 0, false
         if ns.RosterChanged() then
             Rebuild()
             return
         end
+        local scanAuras = auraTimer >= AURA_INTERVAL
+        if scanAuras then auraTimer = 0 end
         for i = 1, activeBars do
             local bar = bars[i]
+            local scanAura = scanAuras or bar.dirtyAura
             bar.dirty, bar.dirtyAura = nil, nil
-            SafeRefreshBar(bar, true)
+            SafeRefreshBar(bar, scanAura)
         end
         SafeUpdateAverages()
         return
     end
 
-    if not dirtyPending then return end
-    dirtyTimer = dirtyTimer + elapsed
-    if dirtyTimer < DIRTY_INTERVAL then return end
-    dirtyTimer, dirtyPending = 0, false
-    for i = 1, activeBars do
-        local bar = bars[i]
-        if bar.dirty then
-            local scanAura = bar.dirtyAura
-            bar.dirty, bar.dirtyAura = nil, nil
-            SafeRefreshBar(bar, scanAura)
+    if dirtyPending then
+        dirtyTimer = dirtyTimer + elapsed
+        if dirtyTimer >= DIRTY_INTERVAL then
+            dirtyTimer, dirtyPending = 0, false
+            for i = 1, activeBars do
+                local bar = bars[i]
+                if bar.dirty then
+                    local scanAura = bar.dirtyAura
+                    bar.dirty, bar.dirtyAura = nil, nil
+                    SafeRefreshBar(bar, scanAura)
+                    MarkChanged(i)
+                end
+            end
         end
     end
-    SafeUpdateAverages()
+    if averagesPending and sinceAverages >= AVERAGE_INTERVAL then
+        SafeUpdateAverages(true)
+    end
 end
 
 -- While the main frame is hidden (locked with nothing to show, "only out of
@@ -503,9 +533,14 @@ local function Initialize()
     end
 end
 
-local function OnEvent(event, arg1)
+local function OnEvent(event, arg1, arg2)
     local kind = EVENT_KIND[event]
     if kind == "unit" or kind == "aura" then
+        -- power events name the power type: energy or rage do not matter here
+        if (event == "UNIT_POWER_FREQUENT" or event == "UNIT_POWER_UPDATE")
+                and type(Plain(arg2)) == "string" and arg2 ~= "MANA" then
+            return
+        end
         local bar = unitToBar[arg1]
         if bar then
             bar.dirty = true
@@ -529,7 +564,7 @@ local function OnEvent(event, arg1)
     end
 end
 
-eventFrame:SetScript("OnEvent", function(self, event, arg1)
+eventFrame:SetScript("OnEvent", function(self, event, arg1, arg2)
     if event == "ADDON_LOADED" then
         if arg1 == ns.ADDON_NAME then
             self:UnregisterEvent("ADDON_LOADED")
@@ -537,7 +572,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
         end
         return
     end
-    if S.db then ns.Protect(OnEvent, event, arg1) end
+    if S.db then ns.Protect(OnEvent, event, arg1, arg2) end
 end)
 eventFrame:SetScript("OnUpdate", function(self, elapsed) ns.Protect(Watchdog, self, elapsed) end)
 eventFrame:RegisterEvent("ADDON_LOADED")
