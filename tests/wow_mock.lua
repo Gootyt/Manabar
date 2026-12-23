@@ -65,7 +65,7 @@ local VALID_POINTS = {
 local SCRIPTS = {
     OnEvent = true, OnUpdate = true, OnDragStart = true, OnDragStop = true, OnShow = true,
     OnHide = true, OnMouseUp = true, OnMouseDown = true, OnEnter = true, OnLeave = true,
-    OnClick = true,
+    OnClick = true, OnValueChanged = true,
 }
 local STRATA = { BACKGROUND = true, LOW = true, MEDIUM = true, HIGH = true, DIALOG = true, TOOLTIP = true }
 -- Methods that accept secret arguments in the real client.
@@ -386,6 +386,35 @@ method(Button, "Enable", function(self) self.__disabled = false end)
 method(Button, "Disable", function(self) self.__disabled = true end)
 method(Button, "IsEnabled", function(self) return not self.__disabled end)
 
+-- Sliders: SetValue from code fires OnValueChanged (userInput false) when the
+-- value changes; M.slide() simulates the user dragging the thumb.
+local Slider = defineClass("Slider", "Frame")
+method(Slider, "SetOrientation", function(self, o)
+    if o ~= "HORIZONTAL" and o ~= "VERTICAL" then error("SetOrientation(): bad value", 2) end
+    self.__orientation = o
+end)
+method(Slider, "SetMinMaxValues", function(self, lo, hi)
+    checknum(lo, "min")
+    checknum(hi, "max")
+    self.__min, self.__max = lo, hi
+end)
+method(Slider, "GetMinMaxValues", function(self) return self.__min, self.__max end)
+method(Slider, "SetValueStep", function(self, step) checknum(step, "step"); self.__step = step end)
+method(Slider, "GetValueStep", function(self) return self.__step end)
+method(Slider, "SetObeyStepOnDrag", function(self, v) self.__obeyStep = v and true or false end)
+method(Slider, "SetThumbTexture", function(self, tex) self.__thumb = tex end)
+local function setSliderValue(self, v, userInput)
+    checknum(v, "SetValue()")
+    if not self.__min then error("Slider:SetValue(): no min / max set", 3) end
+    v = math.max(self.__min, math.min(self.__max, v))
+    if self.__value == v then return end
+    self.__value = v
+    local fn = self.__scripts.OnValueChanged
+    if fn then fn(self, v, userInput) end
+end
+method(Slider, "SetValue", function(self, v) setSliderValue(self, v, false) end)
+method(Slider, "GetValue", function(self) return self.__value end)
+
 local CheckButton = defineClass("CheckButton", "Button")
 method(CheckButton, "SetCheckedTexture", textureSetter("__checkedTexture"))
 method(CheckButton, "SetDisabledCheckedTexture", textureSetter("__disabledCheckedTexture"))
@@ -515,7 +544,8 @@ newObject = function(otype, name, parent, template)
 end
 
 function M.CreateFrame(otype, name, parent, template)
-    if otype ~= "Frame" and otype ~= "StatusBar" and otype ~= "Button" and otype ~= "CheckButton" then
+    if otype ~= "Frame" and otype ~= "StatusBar" and otype ~= "Button" and otype ~= "CheckButton"
+            and otype ~= "Slider" then
         error("CreateFrame(): frame type not supported by the mock: " .. tostring(otype), 2)
     end
     if parent ~= nil and (type(parent) ~= "table" or not parent.__type) then
@@ -576,6 +606,15 @@ function M.click(button, mouseButton)
     if button.__type == "CheckButton" then button.__checked = not button.__checked end
     local fn = button.__scripts.OnClick
     if fn then fn(button, mouseButton or "LeftButton", false) end
+end
+
+-- Simulates the user dragging a slider to a value (stepped like the client).
+function M.slide(slider, value)
+    if not isVisible(slider) then error("slide on a hidden slider", 2) end
+    if slider.__obeyStep and slider.__step then
+        value = slider.__min + math.floor((value - slider.__min) / slider.__step + 0.5) * slider.__step
+    end
+    setSliderValue(slider, value, true)
 end
 
 function M.isRegistered(event)
