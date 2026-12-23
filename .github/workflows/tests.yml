@@ -1,0 +1,19 @@
+# Runs luacheck and the offline test suite (a WoW API stand-in, see tests/)
+# on every push and pull request.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lua 5.1 and luacheck
+        run: sudo apt-get update && sudo apt-get install -y lua5.1 lua-check
+      - name: luacheck
+        run: luacheck Manabar tests
+      - name: Offline tests
+        run: lua5.1 tests/run_tests.lua
