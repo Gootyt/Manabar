@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Manabar
-## Notes: Mana bars for your group by role, healers first (every mana user out of combat, healers only in combat by default): name, mana %, drinking indicator, role headers with their average. Movable.
-## Version: 1.8.1
+## Notes: Mana bars for your group by role, healers first (every mana user out of combat, healers only in combat by default): name, mana %, drinking indicator, low mana warning, role headers with their average. Movable.
+## Version: 1.9.0
 ## IconTexture: Interface\Icons\INV_Drink_07
 ## SavedVariables: ManabarDB
 ## SavedVariablesPerCharacter: ManabarCharDB
