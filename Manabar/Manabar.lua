@@ -344,6 +344,7 @@ function ns.ResetPositionAndSize()
     frame:SetScale(db.scale)
     ApplyPosition()
     Layout()
+    ns.RefreshOptionsWindow()
 end
 
 local function ApplyLock()
@@ -377,6 +378,7 @@ function ns.SetTestMode(on)
     S.testMode = on and true or false
     Print(S.testMode and S.L.testOn or S.L.testOff)
     Rebuild()
+    ns.RefreshOptionsWindow()
 end
 
 local function ApplyTexts()

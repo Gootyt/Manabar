@@ -993,6 +993,13 @@ test("options window: size sliders, warning limit, test mode and reset buttons",
     near(ManabarDB.scale, 1, "scale reset")
     eq(sliders.width:GetValue(), 180, "sliders reset")
     eq(ManabarDB.pos, nil, "position reset")
+
+    slash("width 260")
+    slash("reset")
+    eq(sliders.width:GetValue(), 180, "sliders follow /manabar reset")
+    slash("test")
+    eq(testButton.label.__text, "Teszt mód: BE", "the button follows /manabar test")
+    slash("test")
     noDebugErrors()
 end)
 
