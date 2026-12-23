@@ -46,9 +46,14 @@ ns.DEFAULTS = {
     healersInCombat = true, -- narrow the list to the healers while in combat
     hideInCombat = false, -- only show the frame out of combat
     roleHeaders  = true,  -- a header per role, with the role's average mana
+    singleHeaders = false, -- ... also for a role group of a single player
     summary      = true,  -- overall average at the bottom (when it adds something)
     showUnknown  = false, -- show players whose spec is not known yet (when it matters)
     specIcons    = true,  -- spec icon at the start of each bar
+    classColors  = true,  -- player names in their class color
+    lowManaWarning = true, -- pulsing red border at low mana
+    lowManaThreshold = 20, -- ... at or below this many percent
+    perCharacter = false, -- every character keeps its own window position
     minimapIcon  = true,  -- button on the minimap (Minimap.lua)
     minimapAngle = 225,   -- its position around the minimap, in degrees
     lang         = "hu",
@@ -81,6 +86,7 @@ ns.BACKDROP_TEMPLATE = BackdropTemplateMixin and "BackdropTemplate" or nil
 
 local S = {
     db = nil,          -- ManabarDB (SavedVariables), set on ADDON_LOADED
+    charDb = nil,      -- ManabarCharDB (per character: the window position)
     L = (ns.STRINGS and ns.STRINGS.hu) or {}, -- active texts
     inCombat = false,
     testMode = false,
@@ -267,6 +273,25 @@ local function CreateCurves()
     rg:AddPoint(0, CreateColor(1, 0, 0, 1))
     rg:AddPoint(1, CreateColor(0, 1, 0, 1))
     curves.frac, curves.pct, curves.color, curves.rg = frac, pct, color, rg
+end
+
+-- Low mana warning: 1 at or below the threshold, 0 above it. Used as the
+-- alpha of the warning, so it also works while the mana is secret.
+function ns.BuildWarnCurve()
+    curves.warn = nil
+    if not (S.useCurves and S.db) then return end
+    local t = math.min(math.max((tonumber(S.db.lowManaThreshold) or 20) / 100, 0.01), 0.99)
+    local ok, err = pcall(function()
+        local warn = C_CurveUtil.CreateCurve()
+        local linear = Enum and Enum.LuaCurveType and Enum.LuaCurveType.Linear
+        if linear then warn:SetType(linear) end
+        warn:AddPoint(0, 1)
+        warn:AddPoint(t, 1)
+        warn:AddPoint(t + 0.001, 0)
+        warn:AddPoint(1, 0)
+        curves.warn = warn
+    end)
+    if not ok then ns.Debug(err) end
 end
 
 function ns.BuildCurves()

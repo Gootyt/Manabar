@@ -424,7 +424,7 @@ local function AddUnit(list, unit)
     if show then
         list[#list + 1] = {
             unit = unit, guid = guid, name = identity.name, isSelf = identity.isSelf,
-            spec = spec, specUnknown = specUnknown, role = role,
+            spec = spec, specUnknown = specUnknown, role = role, classFile = identity.classFile,
         }
     end
     if inspect then QueueInspect(guid, inspect == "urgent") end

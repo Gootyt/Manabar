@@ -34,6 +34,10 @@ local OPTIONS = {
     { key = "showSelf",     text = "optShowSelf" },
     { key = "showUnknown",  text = "optShowUnknown" },
     { key = "specIcons",    text = "optSpecIcons" },
+    { key = "singleHeaders", text = "optSingleHeaders" },
+    { key = "classColors",  text = "optClassColors" },
+    { key = "lowManaWarning", text = "optLowMana" },
+    { key = "perCharacter", text = "optPerCharacter" },
     { key = "locked",       text = "optLocked" },
     { key = "minimapIcon",  text = "optMinimap" },
 }

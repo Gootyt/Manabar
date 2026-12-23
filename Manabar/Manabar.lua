@@ -41,7 +41,7 @@ local function Layout()
     for _, header in pairs(headers) do header.used = false end
     for gi, g in ipairs(groups) do
         if gi > 1 then y = y + GROUP_GAP end
-        if db.roleHeaders then
+        if ns.GroupHasHeader(g) then
             local header = GetHeader(g.role)
             header.used = true
             header:ClearAllPoints()
@@ -128,21 +128,26 @@ local function RebuildList()
             bars[i] = bar
         end
         if testMode then
+            local spec = ns.specInfoByID[info.specID]
             bar.unit, bar.fake, bar.guid = nil, info, nil
+            bar.classFile = spec and spec.classFile
             bar.name:SetText(info.name)
-            ns.SetSpecIcon(bar, ns.specInfoByID[info.specID], false)
+            ns.SetSpecIcon(bar, spec, false)
         else
             bar.unit, bar.fake, bar.guid = info.unit, nil, info.guid
+            bar.classFile = info.classFile
             bar.name:SetText(info.name or Call(UnitName, info.unit) or "?")
             ns.SetSpecIcon(bar, info.spec, info.specUnknown)
             unitToBar[info.unit] = bar
             if info.isSelf then unitToBar.player = bar end
         end
+        ns.SetNameColor(bar)
         bar.dirty, bar.dirtyAura = nil, nil
         SafeRefreshBar(bar, true)
     end
     for i = activeBars + 1, #bars do
-        bars[i].unit, bars[i].fake, bars[i].guid, bars[i].state, bars[i].frac = nil, nil, nil, nil, nil
+        local bar = bars[i]
+        bar.unit, bar.fake, bar.guid, bar.state, bar.frac, bar.classFile = nil, nil, nil, nil, nil, nil
     end
     wipe(groups)
     for i = 1, activeBars do
@@ -259,24 +264,48 @@ end
 -- Position, scale, lock
 -------------------------------------------------------------------------------
 
+-- The window position is kept per character (ManabarCharDB) or shared by all
+-- characters (ManabarDB), as set in the options. It is saved as the top left
+-- corner in UIParent units, so it does not depend on the window's scale, and
+-- the window grows downwards when players join.
+local function PositionStore()
+    if S.db.perCharacter and S.charDb then return S.charDb end
+    return S.db
+end
+
+local function SavedPosition()
+    local pos = PositionStore().pos
+    if type(pos) == "table" and type(pos.x) == "number" and type(pos.y) == "number" then return pos end
+end
+
 local function ApplyPosition()
     frame:ClearAllPoints()
-    local pos = S.db.pos
-    if type(pos) == "table" and type(pos.x) == "number" and type(pos.y) == "number" then
-        frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos.x, pos.y)
+    local pos = SavedPosition()
+    if pos then
+        local scale = frame:GetScale() -- offsets are in the frame's own scale
+        frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos.x / scale, pos.y / scale)
     else
         frame:SetPoint("TOPLEFT", UIParent, "CENTER", -(S.db.width / 2 + PAD), 250)
     end
 end
 
--- Saves the frame as TOPLEFT offsets (in the frame's own scale), so the frame
--- grows downwards when players join.
+-- Remembers where the window is now (in the active store).
 local function SavePosition()
     local left, top = Plain(frame:GetLeft()), Plain(frame:GetTop())
     if left and top then
-        S.db.pos = { x = left, y = top }
+        local scale = frame:GetScale()
+        PositionStore().pos = { x = left * scale, y = top * scale, ui = true }
     end
     ApplyPosition()
+end
+
+-- Versions before 1.9 saved the position in the frame's own scale.
+local function MigratePosition(db)
+    local pos = db.pos
+    if type(pos) == "table" and not pos.ui and type(pos.x) == "number" and type(pos.y) == "number" then
+        local scale = tonumber(db.scale) or 1
+        db.pos = { x = pos.x * scale, y = pos.y * scale, ui = true }
+    end
 end
 
 local function StopMoving()
@@ -288,14 +317,11 @@ local function StopMoving()
     end
 end
 
+-- The saved position is scale independent: the top left corner stays put.
 local function SetScaleKeepPosition(scale)
-    local oldScale = frame:GetScale()
-    local left, top = Plain(frame:GetLeft()), Plain(frame:GetTop())
+    if not SavedPosition() then SavePosition() end -- from the default place
     S.db.scale = scale
     frame:SetScale(scale)
-    if left and top then
-        S.db.pos = { x = left * oldScale / scale, y = top * oldScale / scale }
-    end
     ApplyPosition()
 end
 
@@ -313,7 +339,7 @@ end
 
 function ns.ResetPositionAndSize()
     local db, defaults = S.db, ns.DEFAULTS
-    db.pos = nil
+    PositionStore().pos = nil
     db.scale, db.width, db.height = defaults.scale, defaults.width, defaults.height
     frame:SetScale(db.scale)
     ApplyPosition()
@@ -441,22 +467,42 @@ end
 -- Settings API (Options.lua, Commands.lua)
 -------------------------------------------------------------------------------
 
+-- Refreshes every bar and average now (after a display setting changed).
+local function RefreshAll()
+    for i = 1, S.activeBars do SafeRefreshBar(bars[i], false) end
+    SafeUpdateAverages()
+end
+
 function ns.SetOption(key, value)
     S.db[key] = value
     if key == "locked" then
         ApplyLock()
     elseif key == "hideInCombat" then
         UpdateVisibility()
-    elseif key == "summary" or key == "roleHeaders" then
+    elseif key == "summary" or key == "roleHeaders" or key == "singleHeaders" then
         Layout()
-        UpdateAverages()
+        SafeUpdateAverages()
     elseif key == "showSelf" or key == "showUnknown" or key == "specIcons" or key == "healersInCombat" then
         ScheduleRebuild(true)
+    elseif key == "classColors" then
+        for i = 1, S.activeBars do ns.SetNameColor(bars[i]) end
+    elseif key == "lowManaWarning" then
+        RefreshAll()
+    elseif key == "perCharacter" then
+        -- the window stays where it is: its place goes to the new store
+        if not S.charDb then S.db.perCharacter = false end
+        SavePosition()
     elseif key == "minimapIcon" then
         if ns.UpdateMinimapButton then ns.UpdateMinimapButton() end
     end
 end
 
+-- Low mana warning threshold in percent (settings window, /manabar warn).
+function ns.SetWarnThreshold(percent)
+    S.db.lowManaThreshold = percent
+    ns.BuildWarnCurve()
+    RefreshAll()
+end
 function ns.SetRoleEnabled(role, enabled)
     S.db.roles[role] = enabled and true or false
     ScheduleRebuild(true)
@@ -506,10 +552,14 @@ local function Initialize()
         if db.roles[role] == nil then db.roles[role] = on end
     end
     db.specs = nil -- the class / spec filter of versions 1.1 - 1.4
+    MigratePosition(db)
+    if type(ManabarCharDB) ~= "table" then ManabarCharDB = {} end
+    S.charDb = ManabarCharDB
     S.L = (ns.STRINGS and (ns.STRINGS[db.lang] or ns.STRINGS.hu)) or S.L
     S.inCombat = (Plain(Call(UnitAffectingCombat, "player")) or Plain(Call(InCombatLockdown))) and true or false
 
     ns.BuildCurves()
+    ns.BuildWarnCurve()
     ns.BuildDrinkNames()
     ns.BuildDrinkScanners()
     ns.BuildSpecData()

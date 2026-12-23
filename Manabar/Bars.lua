@@ -30,6 +30,7 @@ ns.FAKE_PLAYERS = {
     { name = "Celeste", role = "HEALER",  specID = 65,  value = 0.63, rate = -0.05 },
     { name = "Elyra",   role = "HEALER",  specID = 256, state = "offline" },
     { name = "Dorn",    role = "DAMAGER", specID = 64,  value = 0.18, rate = -0.02 },
+    { name = "Faelan",  role = "DAMAGER", specID = 258, value = 0.72, rate = -0.04 },
     { name = "Brom",    role = "TANK",    specID = 66,  value = 0.55, rate = -0.01 },
 }
 
@@ -258,6 +259,42 @@ local function UpdateMana(bar, unit)
     Debug(frac)
 end
 
+-------------------------------------------------------------------------------
+-- Low mana warning: a pulsing red border while the mana is at or below the
+-- threshold (not while drinking). With secret mana its alpha comes straight
+-- from the game (UnitPowerPercent through the warn curve).
+-------------------------------------------------------------------------------
+
+local function SetWarning(bar, alpha)
+    if alpha ~= nil then
+        local ok, err = pcall(bar.warn.SetAlpha, bar.warn, alpha) -- alpha may be secret
+        if not ok then
+            Debug(err)
+            alpha = nil
+        end
+    end
+    local on = alpha ~= nil
+    if bar.warnOn == on then return end
+    bar.warnOn = on
+    bar.warnPulse:SetShown(on)
+    if on then bar.warnAnim:Play() else bar.warnAnim:Stop() end
+end
+
+local function UpdateWarning(bar, unit)
+    local db = S.db
+    if not db.lowManaWarning or bar.drinking or bar.state ~= "ok" then
+        SetWarning(bar, nil)
+        return
+    end
+    local alpha -- readable mana: 1 or nil (hidden); secret mana: from the game
+    if bar.frac then
+        if bar.frac <= db.lowManaThreshold / 100 + 1e-9 then alpha = 1 end
+    elseif unit and curves.warn then
+        alpha = PowerPercent(unit, curves.warn)
+    end
+    SetWarning(bar, alpha)
+end
+
 local function GetUnitState(unit)
     if Plain(Call(UnitIsConnected, unit)) == false then return "offline" end
     if Plain(Call(UnitIsDeadOrGhost, unit)) then return "dead" end
@@ -280,6 +317,7 @@ function ns.RefreshBar(bar, scanAura)
             SetPlainValue(bar, fake.value)
             SetDrinking(bar, fake.drinking)
         end
+        UpdateWarning(bar, nil)
         return
     end
 
@@ -291,10 +329,30 @@ function ns.RefreshBar(bar, scanAura)
         bar.frac = nil
         ShowState(bar, state)
         SetDrinking(bar, false)
+        UpdateWarning(bar, unit)
         return
     end
     bar.frac = UpdateMana(bar, unit)
     if scanAura then SetDrinking(bar, IsUnitDrinking(unit)) end
+    UpdateWarning(bar, unit)
+end
+
+-- Player names in their class color (or white).
+local function ClassColor(classFile)
+    if not classFile then return nil end
+    local c = (CUSTOM_CLASS_COLORS and CUSTOM_CLASS_COLORS[classFile])
+        or (RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile])
+    if type(c) == "table" and type(c.r) == "number" then return c.r, c.g, c.b end
+    if C_ClassColor and C_ClassColor.GetClassColor then
+        c = Plain(Call(C_ClassColor.GetClassColor, classFile))
+        if type(c) == "table" and type(c.r) == "number" then return c.r, c.g, c.b end
+    end
+end
+
+function ns.SetNameColor(bar)
+    local r, g, b
+    if S.db.classColors then r, g, b = ClassColor(bar.classFile) end
+    bar.name:SetTextColor(r or 1, g or 1, b or 1)
 end
 
 function ns.AnimateFakes(elapsed)
@@ -363,6 +421,30 @@ function ns.CreateBar(parent)
     name:SetJustifyH("LEFT")
     name:SetWordWrap(false)
     bar.name = name
+
+    -- Low mana warning: red edges in a frame that pulses (the animation) and
+    -- whose inner frame gets its alpha from the mana (SetWarning).
+    local pulse = CreateFrame("Frame", nil, bar)
+    pulse:SetAllPoints(bar)
+    pulse:SetFrameLevel(sb:GetFrameLevel() + 2)
+    local warn = CreateFrame("Frame", nil, pulse)
+    warn:SetAllPoints(pulse)
+    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" },
+                         { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local edge = warn:CreateTexture(nil, "OVERLAY")
+        edge:SetColorTexture(1, 0.15, 0.1, 1)
+        edge:SetPoint(e[1], warn, e[1], 0, 0)
+        edge:SetPoint(e[2], warn, e[2], 0, 0)
+        if e[1]:sub(1, 3) == e[2]:sub(1, 3) then edge:SetHeight(2) else edge:SetWidth(2) end
+    end
+    local anim = pulse:CreateAnimationGroup()
+    anim:SetLooping("BOUNCE")
+    local fade = anim:CreateAnimation("Alpha")
+    fade:SetFromAlpha(1)
+    fade:SetToAlpha(0.2)
+    fade:SetDuration(0.5)
+    pulse:Hide()
+    bar.warnPulse, bar.warn, bar.warnAnim, bar.warnOn = pulse, warn, anim, false
 
     bar.drinking, bar.iconShown = false, false
     AnchorName(bar)

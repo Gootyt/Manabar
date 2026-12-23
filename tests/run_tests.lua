@@ -81,6 +81,7 @@ local function start(opts)
         end
         ManabarDB = db
     end
+    if opts.charDb then ManabarCharDB = opts.charDb end
     if opts.group then M.setGroup(opts.group, opts.members or party5()) end
     local ns = M.loadAddon(ADDON_DIR)
     M.fire("ADDON_LOADED", "Manabar")
@@ -114,6 +115,14 @@ local function names(ns)
     local t = {}
     for i, r in ipairs(rows(ns)) do t[i] = r.name end
     return table.concat(t, ",")
+end
+
+-- The bar widget of a player.
+local function barOf(ns, name)
+    for i = 1, ns.GetActiveBars() do
+        if ns.bars[i].name.__text == name then return ns.bars[i] end
+    end
+    fail("no bar for " .. name)
 end
 
 local function byName(ns, name)
@@ -633,7 +642,8 @@ test("power events of other power types (energy, rage) do not refresh the bars",
 end)
 
 test("averages: only the changed role group is recalculated, at most 4 times a second", function()
-    local ns = start({ group = "party", realDefaults = true }) -- healers and a dps mage
+    local ns = start({ group = "party", realDefaults = true, -- healers and a dps mage
+        db = { welcomed = true, debug = true, singleHeaders = true } })
     M.run(0.1) -- just after a full refresh (that updates every average)
     local counts = { HEALER = 0, DAMAGER = 0 }
     for role in pairs(counts) do
@@ -653,6 +663,114 @@ test("averages: only the changed role group is recalculated, at most 4 times a s
     eq(counts.HEALER, 0, "healer average untouched")
     truthy(counts.DAMAGER >= 1 and counts.DAMAGER <= 2, "dps average at most 4 times a second, got "
         .. counts.DAMAGER)
+end)
+
+test("a role group of a single player has no header (it would repeat the bar); option for one", function()
+    local ns = start({ group = "party", realDefaults = true }) -- 3 healers, Zed the only dps
+    eq(names(ns), "Myra,Fern,Thalia,Zed", "bars")
+    truthy(ns.GetHeader("HEALER"):IsShown(), "healer header (3 players)")
+    falsy(ns.GetHeader("DAMAGER"):IsShown(), "no header for the single dps")
+    local _, _, _, _, zedY = ns.bars[4]:GetPoint(1)
+    eq(zedY, -(16 + 4 * 20 + 4), "Zed right after the group gap")
+    truthy(ns.GetSummaryBar():IsShown(), "overall average (two roles)")
+    openOptions(ns)
+    M.click(optionCheck(ns, "singleHeaders"))
+    eq(ManabarDB.singleHeaders, true, "saved")
+    truthy(ns.GetHeader("DAMAGER"):IsShown(), "header for a single player when asked")
+    eq(ns.GetHeader("DAMAGER").perc.__text, "90%", "with his mana")
+    noDebugErrors()
+end)
+
+test("names in class color (option, /manabar colors)", function()
+    local ns = start({ group = "party" })
+    local nameColor = barOf(ns, "Thalia").name.__textColor
+    near(nameColor[1], 0, "shaman: red")
+    near(nameColor[3], 0.87, "shaman: blue")
+    near(barOf(ns, "Fern").name.__textColor[2], 0.49, "druid: orange")
+    slash("colors")
+    eq(ManabarDB.classColors, false, "saved")
+    eq(table.concat(barOf(ns, "Thalia").name.__textColor, ",", 1, 3), "1,1,1", "white without class colors")
+    slash("colors")
+    near(barOf(ns, "Thalia").name.__textColor[3], 0.87, "back")
+end)
+
+test("low mana warning: pulsing red border at or below the limit, not while drinking", function()
+    local ns = start({ group = "party" })
+    local fern, thalia = barOf(ns, "Fern"), barOf(ns, "Thalia")
+    falsy(fern.warnPulse:IsShown(), "29%: no warning (limit 20%)")
+    M.member("party3").mana = 2000
+    M.fire("UNIT_POWER_FREQUENT", "party3", "MANA")
+    M.run(0.15)
+    truthy(fern.warnPulse:IsShown(), "20%: warning")
+    eq(fern.warn.__alpha, 1, "visible")
+    truthy(fern.warnAnim:IsPlaying(), "pulsing")
+    M.member("party1").mana = 500 -- Thalia, drinking
+    M.fire("UNIT_POWER_FREQUENT", "party1", "MANA")
+    M.run(0.15)
+    falsy(thalia.warnPulse:IsShown(), "no warning while drinking")
+    slash("warn 15")
+    eq(ManabarDB.lowManaThreshold, 15, "limit saved")
+    contains(M.chatText(), "15%", "limit told")
+    falsy(fern.warnPulse:IsShown(), "20% is above the new limit")
+    slash("warn 60")
+    contains(M.chatText(), "Érvénytelen", "limit out of range")
+    slash("warn 25")
+    truthy(fern.warnPulse:IsShown(), "20% is under 25%")
+    slash("warn")
+    eq(ManabarDB.lowManaWarning, false, "turned off")
+    falsy(fern.warnPulse:IsShown(), "no warning when off")
+    noDebugErrors()
+end)
+
+test("low mana warning with secret mana: the game sets the alpha", function()
+    local ns = start({ group = "party" })
+    M.flags.restricted = true
+    M.member("party3").mana = 1500
+    M.fire("UNIT_POWER_FREQUENT", "party3", "MANA")
+    M.run(0.15)
+    local fern = barOf(ns, "Fern")
+    truthy(fern.warnPulse:IsShown(), "warning frame on")
+    truthy(fern.warn.__alphaSecret, "alpha from a secret value")
+    eq(fern.warn.__alpha, 1, "visible at 15%")
+    M.member("party3").mana = 6000
+    M.fire("UNIT_POWER_FREQUENT", "party3", "MANA")
+    M.run(0.15)
+    eq(fern.warn.__alpha, 0, "invisible at 60%")
+    noDebugErrors()
+end)
+
+test("window position per character: each character keeps its own; the window does not jump", function()
+    local ns = start({ group = "party" })
+    local function drag(x, y)
+        ManabarFrame:GetScript("OnDragStart")(ManabarFrame)
+        M.dragTo = { x, y }
+        ManabarFrame:GetScript("OnDragStop")(ManabarFrame)
+    end
+    drag(300, 500)
+    openOptions(ns)
+    M.click(optionCheck(ns, "perCharacter"))
+    eq(ManabarDB.perCharacter, true, "saved")
+    near(ManabarCharDB.pos.x, 300, "this character starts where the window is")
+    drag(100, 200)
+    near(ManabarCharDB.pos.x, 100, "moved: this character's place")
+    near(ManabarDB.pos.x, 300, "the shared place is untouched")
+    local shared, mine = ManabarDB, ManabarCharDB
+    start({ group = "party", db = shared }) -- another character
+    local _, _, relPoint = ManabarFrame:GetPoint(1)
+    eq(relPoint, "CENTER", "a new character starts at the default place")
+    start({ group = "party", db = shared, charDb = mine }) -- the first one again
+    local _, _, _, x, y = ManabarFrame:GetPoint(1)
+    near(x, 100, "its own x")
+    near(y, 200, "its own y")
+end)
+
+test("a window position saved by an older version is converted (same place on screen)", function()
+    start({ group = "party", db = { welcomed = true, debug = true, scale = 2, pos = { x = 100, y = 300 } } })
+    near(ManabarDB.pos.x, 200, "x in screen units")
+    near(ManabarDB.pos.y, 600, "y in screen units")
+    local _, _, _, x, y = ManabarFrame:GetPoint(1)
+    near(x, 100, "same offset as before (scale 2)")
+    near(y, 300, "same offset as before")
 end)
 
 test("role header: name, count and the role's average; layout", function()
@@ -678,7 +796,7 @@ test("role header: name, count and the role's average; layout", function()
 end)
 
 test("role headers per role; the overall average only with more than one role", function()
-    local ns = start({ group = "party" })
+    local ns = start({ group = "party", db = { welcomed = true, debug = true, singleHeaders = true } })
     openOptions(ns)
     M.click(roleCheck(ns, "DAMAGER"))
     M.run(0.3)
@@ -1108,8 +1226,10 @@ test("lock, drag, right-click, scale and reset", function()
 
     slash("scale 1,5")
     near(ManabarDB.scale, 1.5, "scale with decimal comma")
-    near(ManabarDB.pos.x, 200, "x kept on screen")
-    near(ManabarDB.pos.y, 500 / 1.5, "y kept on screen")
+    near(ManabarDB.pos.x, 300, "saved in screen units: unchanged by the scale")
+    local _, _, _, x, y = ManabarFrame:GetPoint(1)
+    near(x, 200, "x kept on screen")
+    near(y, 500 / 1.5, "y kept on screen")
     slash("scale 9")
     contains(M.chatText(), "Érvénytelen", "invalid scale rejected")
     slash("width 250")
@@ -1134,9 +1254,12 @@ end)
 test("test mode: animated sample healers, drinking, offline, average", function()
     local ns = start()
     slash("test")
-    eq(ns.GetActiveBars(), 6, "sample bars")
+    eq(ns.GetActiveBars(), 7, "sample bars")
     eq(ns.GetHeader("HEALER").name.__text, "Healer (4)", "sample healers")
-    truthy(ns.GetHeader("DAMAGER"):IsShown() and ns.GetHeader("TANK"):IsShown(), "dps and tank samples")
+    truthy(ns.GetHeader("DAMAGER"):IsShown(), "two dps samples: header")
+    falsy(ns.GetHeader("TANK"):IsShown(), "a single tank sample: no header")
+    truthy(barOf(ns, "Dorn").warnPulse:IsShown(), "low mana sample (18%)")
+    near(barOf(ns, "Borak").name.__textColor[3], 0.87, "class colored sample name (shaman)")
     local before = rows(ns)[1].value
     M.run(1)
     truthy(rows(ns)[1].value < before, "values animate")

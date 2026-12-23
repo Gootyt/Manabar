@@ -203,7 +203,10 @@ method(Region, "Hide", function(self) setShown(self, false) end)
 method(Region, "SetShown", function(self, shown) setShown(self, M.reveal(shown) and true or false) end)
 method(Region, "IsShown", function(self) return self.__shown end)
 method(Region, "IsVisible", function(self) return isVisible(self) end)
-method(Region, "SetAlpha", function(self, a) self.__alpha = M.reveal(a) end)
+method(Region, "SetAlpha", function(self, a)
+    self.__alphaSecret = M.issecret(a)
+    self.__alpha = M.reveal(a)
+end)
 method(Region, "GetAlpha", function(self) return self.__alpha end)
 method(Region, "GetLeft", function(self) return (rect(self)) end)
 method(Region, "GetCenter", function(self)
@@ -215,6 +218,39 @@ end)
 method(Region, "GetTop", function(self)
     local _, top = rect(self)
     return top
+end)
+
+-- Animation groups (only the Alpha animation, enough for a pulse).
+local ANIMATION_TYPES = { Alpha = true }
+local LOOPING = { NONE = true, REPEAT = true, BOUNCE = true }
+
+local function newAnimationGroup(owner)
+    local group = { __owner = owner, __playing = false, __animations = {} }
+    function group:SetLooping(mode)
+        if not LOOPING[mode] then error("SetLooping(): invalid mode " .. tostring(mode), 2) end
+        self.__looping = mode
+    end
+    function group:CreateAnimation(kind)
+        if not ANIMATION_TYPES[kind] then error("CreateAnimation(): unsupported type " .. tostring(kind), 2) end
+        local a = { __type = kind }
+        function a.SetFromAlpha(anim, v) checknum(v, "alpha"); anim.__from = v end
+        function a.SetToAlpha(anim, v) checknum(v, "alpha"); anim.__to = v end
+        function a.SetDuration(anim, v) checknum(v, "duration"); anim.__duration = v end
+        function a.SetSmoothing(anim, v) anim.__smoothing = v end
+        table.insert(self.__animations, a)
+        return a
+    end
+    function group:Play() self.__playing = true end
+    function group:Stop() self.__playing = false end
+    function group:IsPlaying() return self.__playing end
+    return group
+end
+
+method(Region, "CreateAnimationGroup", function(self)
+    local group = newAnimationGroup(self)
+    self.__animationGroups = self.__animationGroups or {}
+    table.insert(self.__animationGroups, group)
+    return group
 end)
 
 local Frame = defineClass("Frame", "Region")
@@ -952,11 +988,18 @@ function M.install(opts)
         [1135] = "Drink", [1137] = "Drink", [22734] = "Drink" }
     M.chat = {}
 
-    _G.ManabarDB, _G.SLASH_MANABAR1, _G.ManabarFrame = nil, nil, nil
+    _G.ManabarDB, _G.ManabarCharDB, _G.SLASH_MANABAR1, _G.ManabarFrame = nil, nil, nil, nil
     _G.SlashCmdList = {}
     _G.STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
     _G.UISpecialFrames = {}
-    _G.RAID_CLASS_COLORS = { PRIEST = { r = 1, g = 1, b = 1 }, MAGE = { r = 0.25, g = 0.78, b = 0.92 } }
+    _G.RAID_CLASS_COLORS = {
+        HUNTER = { r = 0.67, g = 0.83, b = 0.45 }, WARLOCK = { r = 0.53, g = 0.53, b = 0.93 },
+        PRIEST = { r = 1, g = 1, b = 1 }, PALADIN = { r = 0.96, g = 0.55, b = 0.73 },
+        MAGE = { r = 0.25, g = 0.78, b = 0.92 }, ROGUE = { r = 1, g = 0.96, b = 0.41 },
+        DRUID = { r = 1, g = 0.49, b = 0.04 }, SHAMAN = { r = 0, g = 0.44, b = 0.87 },
+        WARRIOR = { r = 0.78, g = 0.61, b = 0.43 },
+    }
+    _G.CUSTOM_CLASS_COLORS = nil
     _G.InspectFrame = nil
     _G.BackdropTemplateMixin = {}
     _G.Enum = { PowerType = { Mana = 0 }, LuaCurveType = { Linear = 0, Step = 1 } }

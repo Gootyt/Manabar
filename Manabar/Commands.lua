@@ -11,14 +11,23 @@ local function ParseNumber(text)
     return tonumber((text:gsub(",", ".")))
 end
 
-local function SetNumber(key, text, minV, maxV, integer)
+-- A number in [minV, maxV] from the command, or nil (and a message).
+local function ParseRange(text, minV, maxV, integer)
     local v = ParseNumber(text)
     if not v or v < minV or v > maxV then
         Print(S.L.invalid, (text and text ~= "") and text or "?", minV, maxV)
         return nil
     end
     if integer then v = math.floor(v + 0.5) end
-    return ns.SetSize(key, v)
+    return v
+end
+
+local function SetNumber(key, text, minV, maxV, integer)
+    local v = ParseRange(text, minV, maxV, integer)
+    if not v then return nil end
+    ns.SetSize(key, v)
+    ns.RefreshOptionsWindow()
+    return v
 end
 
 local function ToggleOption(key, label)
@@ -158,6 +167,19 @@ local function HandleSlash(msg)
         ToggleOption("roleHeaders", L.optRoleHeaders)
     elseif cmd == "self" then
         ToggleOption("showSelf", L.optShowSelf)
+    elseif cmd == "colors" then
+        ToggleOption("classColors", L.optClassColors)
+    elseif cmd == "warn" then
+        if rest == "" then
+            ToggleOption("lowManaWarning", L.optLowMana)
+        else
+            local v = ParseRange(rest, 5, 50, true)
+            if v then
+                ns.SetWarnThreshold(v)
+                ns.RefreshOptionsWindow()
+                Print(L.warnThreshold, v)
+            end
+        end
     elseif cmd == "add" or cmd == "ignore" or cmd == "remove" then
         ManualList(cmd, rest)
     elseif cmd == "list" then

@@ -4,6 +4,7 @@
 ## Version: 1.8.1
 ## IconTexture: Interface\Icons\INV_Drink_07
 ## SavedVariables: ManabarDB
+## SavedVariablesPerCharacter: ManabarCharDB
 ## AddonCompartmentFunc: Manabar_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Manabar_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Manabar_OnAddonCompartmentLeave

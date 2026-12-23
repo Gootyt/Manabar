@@ -25,6 +25,13 @@ ns.ROLE_ICONS, ns.ROLE_COORDS = ROLE_ICONS, ROLE_COORDS
 
 local okBars = {} -- scratch: the bars that count for an average
 
+-- With role headers on, a role group gets one if it has two or more players
+-- (a single player's header would only repeat the bar), or if headers for a
+-- single player are on too.
+function ns.GroupHasHeader(g)
+    return S.db.roleHeaders and (S.db.singleHeaders or g.last > g.first)
+end
+
 -- The overall average at the bottom: only when it adds something (with role
 -- headers: when more than one role is shown).
 function ns.SummaryVisible()
@@ -212,10 +219,10 @@ end
 function ns.UpdateAverages(onlyChanged)
     local summaryBar = S.summaryBar
     if not summaryBar then return end
-    local headersOn, anyChanged = S.db.roleHeaders, false
+    local anyChanged = false
     for _, g in ipairs(groups) do
         if g.changed then anyChanged = true end
-        if headersOn and (not onlyChanged or g.changed) then
+        if ns.GroupHasHeader(g) and (not onlyChanged or g.changed) then
             UpdateAverageBar(GetHeader(g.role), g.first, g.last)
         end
         g.changed = nil
